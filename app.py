@@ -20,7 +20,7 @@ from analysis import extract_features, improve_sentences
 
 st.set_page_config(
     page_title="TextQual AI",
-    page_icon="T",
+    page_icon=":material/auto_stories:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -414,8 +414,8 @@ if page == "Text Assessment":
             live_preview = st.toggle("Live preview", value=False, help="Recalculate as text changes")
             st.caption("T5 is downloaded only when enabled and available.")
             analyze, clear = st.columns([1.25, 0.75])
-            run = analyze.button("Analyze text", type="primary", use_container_width=True)
-            reset = clear.button("Reset", use_container_width=True)
+            run = analyze.button("Analyze text", type="primary", width="stretch")
+            reset = clear.button("Reset", width="stretch")
             if reset:
                 st.session_state.source_text = ""
                 st.session_state.result = None
@@ -491,7 +491,7 @@ if page == "Text Assessment":
                     paper_bgcolor="rgba(0,0,0,0)",
                     plot_bgcolor="white",
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch", alt="Quality profile scores across semantic relevance, readability, grammar, coherence, and vocabulary")
             with c2:
                 st.markdown("**Personalized recommendations**")
                 for recommendation in make_recommendations(result):
@@ -503,7 +503,7 @@ if page == "Text Assessment":
         with tab2:
             c1, c2 = st.columns([1, 1.25])
             with c1:
-                st.plotly_chart(gauge("Semantic / coherence", result["semantic_score"] * 100, "#7164e8"), use_container_width=True)
+                st.plotly_chart(gauge("Semantic / coherence", result["semantic_score"] * 100, "#7164e8"), width="stretch", alt="Semantic coherence score")
                 st.caption(f"Method: {result['semantic_method']}")
                 if reference.strip() == "":
                     st.info("No reference text was supplied. The system evaluated sentence-to-sentence coherence rather than reference relevance.")
@@ -521,13 +521,13 @@ if page == "Text Assessment":
                         hovertemplate="Sentence %{x}<br>Similarity %{y:.1f}<extra></extra>",
                     ))
                     fig.update_layout(height=330, yaxis=dict(range=[0, 100], title="Similarity (%)"), xaxis=dict(title="Sentence position"), margin=dict(l=20, r=20, t=20, b=40))
-                    st.plotly_chart(fig, use_container_width=True)
+                    st.plotly_chart(fig, width="stretch", alt="Sentence-level similarity across the submitted text")
                 st.caption("Low sentence-level scores indicate possible drift or unrelated content.")
 
         with tab3:
             c1, c2 = st.columns([1, 1.4])
             with c1:
-                st.plotly_chart(gauge("Readability", result["readability_score"] * 100, "#21c8b7"), use_container_width=True)
+                st.plotly_chart(gauge("Readability", result["readability_score"] * 100, "#21c8b7"), width="stretch", alt="Overall readability score")
             with c2:
                 metrics = {
                     "Flesch Reading Ease": result["readability"],
@@ -546,7 +546,7 @@ if page == "Text Assessment":
         with tab4:
             c1, c2 = st.columns([1, 2])
             with c1:
-                st.plotly_chart(gauge("Grammar accuracy", result["grammar_score"] * 100, "#ef6577"), use_container_width=True)
+                st.plotly_chart(gauge("Grammar accuracy", result["grammar_score"] * 100, "#ef6577"), width="stretch", alt="Grammar accuracy score")
             with c2:
                 matches = result["grammar"]["matches"]
                 if matches:
@@ -555,7 +555,7 @@ if page == "Text Assessment":
                         "Category": m["category"],
                         "Suggestions": ", ".join(m["replacements"]) if m["replacements"] else "—",
                     } for m in matches[:50]]
-                    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                    st.dataframe(pd.DataFrame(rows), hide_index=True, alt="Grammar findings and replacement suggestions")
                     if len(st.session_state.history) >= 2:
                         recent = st.session_state.history[-5:]
                         fig = go.Figure(go.Scatter(
@@ -570,7 +570,7 @@ if page == "Text Assessment":
                             yaxis=dict(range=[0, 100], title="Overall score"),
                             margin=dict(l=20, r=20, t=20, b=40),
                         )
-                        st.plotly_chart(fig, use_container_width=True)
+                        st.plotly_chart(fig, width="stretch", alt="Recent submission quality scores")
                 else:
                     st.markdown(
                         '<div class="success-card"><strong>No grammar findings detected</strong><br>This run found no issues using the configured engine.</div>',
@@ -623,14 +623,14 @@ if page == "Text Assessment":
                 data=export_json,
                 file_name="textqual_result.json",
                 mime="application/json",
-                use_container_width=True,
+                width="stretch",
             )
             c2.download_button(
                 "Export CSV",
                 data=export_csv,
                 file_name="textqual_scores.csv",
                 mime="text/csv",
-                use_container_width=True,
+                width="stretch",
             )
 
         with tab6:
@@ -663,7 +663,7 @@ elif page == "Submission History":
             "Score": item["score"],
             "GMM Profile": item["level"],
         } for item in st.session_state.history]
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(rows), hide_index=True, alt="Submission history with scores and quality profiles")
         titles = [item["title"] for item in st.session_state.history]
         selected = st.selectbox("Open submission", titles)
         item = next((x for x in st.session_state.history if x["title"] == selected), None)
@@ -683,5 +683,9 @@ else:
         ("Scikit-learn GMM", "3 Gaussian components", "Quality profile grouping"),
         ("FLAN-T5", "flan-t5-small (optional)", "Sentence revision"),
     ]
-    st.dataframe(pd.DataFrame(status, columns=["Component", "Configuration", "Purpose"]), use_container_width=True, hide_index=True)
+    st.dataframe(
+        pd.DataFrame(status, columns=["Component", "Configuration", "Purpose"]),
+        hide_index=True,
+        alt="Configured analysis components and their purposes",
+    )
     st.warning("First use of SBERT or FLAN-T5 may download model files. All analysis results are derived from the current input; no fabricated accuracy statistics are displayed.")
