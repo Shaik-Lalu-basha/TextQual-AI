@@ -117,6 +117,87 @@ def load_css():
         [data-testid="stHeader"] { background:transparent; }
         [data-testid="stToolbar"] { right:16px; }
         [data-testid="stMainBlockContainer"] { max-width: 1180px;padding-top:1.8rem;padding-bottom:3rem; }
+        /* Keep the writing workspace readable in every browser/theme */
+        [data-testid="stAppViewContainer"] { color:#172033; }
+        [data-testid="stMainBlockContainer"] { color:#172033; }
+        [data-testid="stTextArea"] textarea,
+        [data-testid="stTextInput"] input {
+            background:#ffffff!important;
+            color:#172033!important;
+            -webkit-text-fill-color:#172033!important;
+            caret-color:#2f80ed!important;
+            border:1px solid #dce5f0!important;
+        }
+        [data-testid="stTextArea"] textarea::placeholder,
+        [data-testid="stTextInput"] input::placeholder {
+            color:#8a97a8!important;
+            -webkit-text-fill-color:#8a97a8!important;
+            opacity:1!important;
+        }
+        [data-testid="stTextArea"] textarea:focus,
+        [data-testid="stTextInput"] input:focus {
+            border-color:#8aaddd!important;
+            box-shadow:0 0 0 3px rgba(47,128,237,.10)!important;
+        }
+        [data-testid="stMetric"] {
+            background:#f8fafc!important;
+            border:1px solid #e3eaf2!important;
+            border-radius:13px!important;
+            min-height:112px;
+            box-shadow:none;
+        }
+        [data-testid="stMetricLabel"] {
+            color:#667085!important;
+            font-size:13px!important;
+            font-weight:700!important;
+        }
+        [data-testid="stMetricValue"] {
+            color:#10294e!important;
+            font-family:'Manrope',sans-serif!important;
+            font-size:31px!important;
+            font-weight:800!important;
+            -webkit-text-fill-color:#10294e!important;
+        }
+        [data-testid="stMetricDelta"] { color:#667085!important; }
+        [data-testid="stFileUploader"] section {
+            background:#ffffff!important;
+            border:1.5px dashed #bac8da!important;
+            color:#172033!important;
+        }
+        [data-testid="stFileUploader"] section * {
+            color:#172033!important;
+        }
+        [data-testid="stFileUploader"] button {
+            background:#ffffff!important;
+            color:#234c7a!important;
+            border:1px solid #dce5f0!important;
+        }
+        [data-testid="stAlert"] { color:#172033!important; }
+        [data-testid="stAlert"] [data-testid="stMarkdownContainer"] p {
+            color:#172033!important;
+        }
+        [data-testid="stFileUploaderFile"] {
+            background:#10294e!important;
+            border:1px solid #234b78!important;
+            border-radius:10px!important;
+        }
+        [data-testid="stFileUploaderFile"] * {
+            color:#f3f7fc!important;
+            -webkit-text-fill-color:#f3f7fc!important;
+        }
+        [data-testid="stFileUploaderDeleteBtn"] {
+            color:#cbd8e8!important;
+            -webkit-text-fill-color:#cbd8e8!important;
+        }
+        [data-testid="stNotification"] {
+            background:#eaf7f2!important;
+            color:#176b52!important;
+        }
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stMarkdownContainer"] span {
+            color:inherit;
+        }
         </style>
         """,
         unsafe_allow_html=True,
