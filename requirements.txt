@@ -1,0 +1,14 @@
+streamlit>=1.57
+pandas
+numpy
+plotly
+textstat
+scikit-learn
+sentence-transformers
+language-tool-python
+python-docx
+PyMuPDF
+transformers
+torch
+reportlab
+nltk

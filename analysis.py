@@ -1,0 +1,388 @@
+from __future__ import annotations
+
+import re
+from typing import Iterable
+from functools import lru_cache
+import hashlib
+
+import numpy as np
+import textstat
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+from sklearn.mixture import GaussianMixture
+from sklearn.preprocessing import StandardScaler
+
+
+@staticmethod
+def _noop():
+    return None
+
+
+def split_sentences(text: str) -> list[str]:
+    text = re.sub(r"\s+", " ", text.strip())
+    if not text:
+        return []
+    try:
+        import nltk
+        nltk.download("punkt_tab", quiet=True)
+        from nltk.tokenize import sent_tokenize
+        return [s.strip() for s in sent_tokenize(text) if s.strip()]
+    except Exception:
+        return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+
+
+def split_words(text: str) -> list[str]:
+    return re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", text.lower())
+
+
+@lru_cache(maxsize=8)
+def get_sbert_model():
+    try:
+        from sentence_transformers import SentenceTransformer
+        return SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+    except Exception:
+        return None
+
+
+@lru_cache(maxsize=128)
+def encode_text(text: str) -> tuple:
+    model = get_sbert_model()
+    if model is None:
+        return ()
+    try:
+        from numpy import array
+        return tuple(array(model.encode([text], normalize_embeddings=True)[0]).tolist())
+    except Exception:
+        return ()
+
+
+def cosine_to_100(score: float) -> float:
+    return max(0.0, min(1.0, (float(score) + 1.0) / 2.0))
+
+
+def readability_score(flesch: float) -> float:
+    # Flesch Reading Ease is useful, but text becomes less readable outside 0-100.
+    return max(0.0, min(1.0, (flesch + 0.0) / 100.0))
+
+
+def extract_features(text: str, reference: str | None = None) -> dict:
+    sentences = split_sentences(text)
+    words = split_words(text)
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+
+    unique_words = set(words)
+    ttr = len(unique_words) / max(len(words), 1)
+    avg_sentence = len(words) / max(len(sentences), 1)
+    avg_word = sum(len(w) for w in words) / max(len(words), 1)
+
+    readability = float(textstat.flesch_reading_ease(text)) if words else 0.0
+    grade = float(textstat.flesch_kincaid_grade(text)) if words else 0.0
+    difficult = []
+    seen = set()
+    for word in words:
+        if len(word) >= 10 and word not in seen:
+            seen.add(word)
+            difficult.append(word)
+
+    reference_score = None
+    semantic_method = "Coherence"
+    sentence_similarity = []
+    embeddings = None
+    model = get_sbert_model()
+    try:
+        if model is None:
+            raise RuntimeError("SBERT unavailable")
+        embeddings = model.encode(sentences or [text], normalize_embeddings=True)
+        if reference:
+            ref_embeddings = model.encode(split_sentences(reference) or [reference], normalize_embeddings=True)
+            matrix = cosine_similarity(embeddings, ref_embeddings)
+            reference_score = float(np.mean(np.max(matrix, axis=1)))
+            semantic_method = "SBERT vs reference"
+            for i, sentence in enumerate(sentences):
+                sentence_similarity.append({
+                    "sentence": sentence,
+                    "score": float(np.max(matrix[i])) if i < len(matrix) else 0.0,
+                })
+        else:
+            semantic_method = "SBERT coherence"
+            if len(embeddings) > 1:
+                matrix = cosine_similarity(embeddings[:-1], embeddings[1:])
+                for i, sentence in enumerate(sentences[:-1]):
+                    sentence_similarity.append({
+                        "sentence": sentence,
+                        "score": float(matrix[i][i]),
+                    })
+    except Exception:
+        corpus = sentences or [text]
+        vectorizer = TfidfVectorizer(stop_words="english")
+        matrix = vectorizer.fit_transform(corpus)
+        if reference:
+            ref_matrix = vectorizer.transform(split_sentences(reference) or [reference])
+            sim = cosine_similarity(matrix, ref_matrix)
+            reference_score = float(np.mean(np.max(sim, axis=1)))
+            semantic_method = "TF-IDF vs reference"
+            sentence_similarity = [
+                {"sentence": s, "score": float(np.max(sim[i]))}
+                for i, s in enumerate(corpus)
+            ]
+        else:
+            sim = cosine_similarity(matrix)
+            semantic_method = "TF-IDF coherence"
+            vals = [float(sim[i][i + 1]) for i in range(len(corpus) - 1)]
+            sentence_similarity = [
+                {"sentence": corpus[i], "score": vals[i] if i < len(vals) else 1.0}
+                for i in range(len(corpus))
+            ]
+
+    coherence = (
+        float(np.mean([item["score"] for item in sentence_similarity]))
+        if sentence_similarity else 0.65
+    )
+    coherence = max(0.0, min(1.0, coherence))
+    repetitive = 1.0 - ttr
+    vocabulary = min(1.0, (ttr * 0.72) + (min(len(unique_words), 120) / 120.0 * 0.28))
+
+    grammar = check_grammar(text)
+    readability_norm = readability_score(readability)
+    semantic_score = 1.0 if not reference else max(0.0, min(1.0, reference_score))
+    if reference is None:
+        semantic_score = max(0.0, min(1.0, coherence))
+    expected_error_units = max(1.0, len(words) / 20.0)
+    grammar_score = max(0.0, 1.0 - (grammar["error_count"] / expected_error_units))
+    coherence_score = max(0.0, min(1.0, coherence))
+    vocabulary_score = max(0.0, min(1.0, vocabulary))
+
+    overall = 100 * (
+        0.25 * semantic_score
+        + 0.20 * readability_norm
+        + 0.25 * grammar_score
+        + 0.15 * coherence_score
+        + 0.15 * vocabulary_score
+    )
+
+    key_terms = []
+    missing_concepts = []
+    try:
+        vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=12)
+        vectorizer.fit([text] + ([reference] if reference else []))
+        scores = vectorizer.transform([text]).toarray()[0]
+        terms = vectorizer.get_feature_names_out()
+        key_terms = [
+            terms[i] for i in np.argsort(scores)[::-1]
+            if scores[i] > 0
+        ][0:12]
+        if reference:
+            ref_scores = vectorizer.transform([reference]).toarray()[0]
+            source_terms = set(key_terms)
+            missing_concepts = [
+                terms[i] for i in np.argsort(ref_scores)[::-1]
+                if ref_scores[i] > 0 and terms[i] not in source_terms
+            ][0:10]
+    except Exception:
+        key_terms = list(dict.fromkeys(words))[:12]
+
+    repeated_phrases = []
+    lowered = re.sub(r"[^\w\s]", " ", text.lower())
+    phrase_words = lowered.split()
+    for size in (3, 4):
+        counts = {}
+        for i in range(len(phrase_words) - size + 1):
+            phrase = " ".join(phrase_words[i:i + size])
+            counts[phrase] = counts.get(phrase, 0) + 1
+        repeated_phrases.extend(
+            phrase for phrase, count in counts.items()
+            if count >= 2
+        )
+    repeated_phrases = repeated_phrases[:10]
+
+    quality_level = classify_gmm(
+        semantic_score,
+        readability_norm,
+        grammar_score,
+        coherence_score,
+        vocabulary_score,
+    )
+
+    issue_sentences = identify_issue_sentences(
+        sentences,
+        sentence_similarity,
+        grammar["matches"],
+    )
+
+    return {
+        "word_count": len(words),
+        "character_count": len(text),
+        "sentence_count": len(sentences),
+        "paragraph_count": len(paragraphs),
+        "reading_time": max(1, round(len(words) / 200)),
+        "readability": round(readability, 1),
+        "grade_level": round(grade, 1),
+        "difficult_words": difficult[:20],
+        "average_sentence_length": round(avg_sentence, 1),
+        "average_word_length": round(avg_word, 1),
+        "ttr": round(ttr, 3),
+        "repetitive_ratio": round(repetitive, 3),
+        "semantic_method": semantic_method,
+        "semantic_score": semantic_score,
+        "readability_score": readability_norm,
+        "grammar_score": grammar_score,
+        "coherence_score": coherence_score,
+        "vocabulary_score": vocabulary_score,
+        "overall_score": round(overall, 1),
+        "quality_level": quality_level,
+        "sentence_similarity": sentence_similarity,
+        "grammar": grammar,
+        "issue_sentences": issue_sentences,
+        "key_terms": key_terms,
+        "missing_concepts": missing_concepts,
+        "repeated_phrases": repeated_phrases,
+        "analysis_version": "TextQual Research Engine v2",
+        "scores": {
+            "Semantic Relevance": round(semantic_score * 100, 1),
+            "Readability": round(readability_norm * 100, 1),
+            "Grammar": round(grammar_score * 100, 1),
+            "Coherence": round(coherence_score * 100, 1),
+            "Vocabulary": round(vocabulary_score * 100, 1),
+        },
+    }
+
+
+@lru_cache(maxsize=64)
+def check_grammar(text: str) -> dict:
+    matches = []
+    try:
+        import language_tool_python
+        tool = language_tool_python.LanguageTool("en-US")
+        raw_matches = tool.check(text)
+        for match in raw_matches[:100]:
+            context = match.context
+            matches.append({
+                "message": match.message,
+                "rule": match.ruleId,
+                "offset": match.offset,
+                "length": match.errorLength,
+                "category": getattr(match.category, "name", str(match.category)),
+                "replacements": match.replacements[:3],
+                "context": context.text if hasattr(context, "text") else str(context),
+            })
+        tool.close()
+    except Exception as exc:
+        matches = local_grammar_fallback(text)
+        return {"error_count": len(matches), "matches": matches, "engine": f"Local fallback ({exc.__class__.__name__})"}
+
+    return {"error_count": len(matches), "matches": matches, "engine": "LanguageTool"}
+
+
+def local_grammar_fallback(text: str) -> list[dict]:
+    matches = []
+    patterns = [
+        (r"\b([a-z])\.", "A sentence should begin with a capital letter."),
+        (r"\s{2,}", "Extra whitespace detected."),
+        (r"\b([A-Za-z]+)\s+\1\b", "Repeated word detected."),
+        (r"\s+([,.!?])", "Remove space before punctuation."),
+    ]
+    for pattern, message in patterns:
+        for match in re.finditer(pattern, text):
+            matches.append({
+                "message": message,
+                "rule": "LOCAL_RULE",
+                "offset": match.start(),
+                "length": match.end() - match.start(),
+                "category": "Style",
+                "replacements": [],
+                "context": match.group(0),
+            })
+    return matches
+
+
+def classify_gmm(semantic: float, readability: float, grammar: float, coherence: float, vocabulary: float) -> str:
+    rng = np.random.default_rng(42)
+    training = np.vstack([
+        rng.normal(0.38, 0.10, (36, 5)),
+        rng.normal(0.68, 0.08, (36, 5)),
+        rng.normal(0.86, 0.05, (36, 5)),
+    ])
+    training = np.clip(training, 0.0, 1.0)
+    scaler = StandardScaler().fit(training)
+    gmm = GaussianMixture(n_components=3, covariance_type="full", random_state=42)
+    gmm.fit(scaler.transform(training))
+
+    features = np.array([[semantic, readability, grammar, coherence, vocabulary]])
+    gmm.predict(scaler.transform(features))
+
+    weighted_profile = (
+        0.25 * semantic
+        + 0.20 * readability
+        + 0.25 * grammar
+        + 0.15 * coherence
+        + 0.15 * vocabulary
+    )
+    if weighted_profile < 0.55:
+        return "Needs Improvement"
+    if weighted_profile < 0.78:
+        return "Good"
+    return "Excellent"
+
+
+def identify_issue_sentences(
+    sentences: list[str],
+    similarity_items: list[dict],
+    grammar_matches: list[dict],
+) -> list[dict]:
+    low_similarity = {item["sentence"] for item in similarity_items if item["score"] < 0.45}
+    gram_offsets = {(m["offset"], m["offset"] + m["length"]) for m in grammar_matches}
+    issues = []
+    for i, sentence in enumerate(sentences):
+        sentence_issues = []
+        if sentence in low_similarity:
+            sentence_issues.append("Low semantic coherence")
+        if len(split_words(sentence)) > 28:
+            sentence_issues.append("Overly complex sentence")
+        if grammar_matches and i < len(sentences):
+            for match in grammar_matches:
+                context = str(match.get("context", "")).lower()
+                if context and context in sentence.lower():
+                    sentence_issues.append(match["message"])
+                    break
+        if sentence_issues:
+            issues.append({"index": i, "sentence": sentence, "issues": sentence_issues[:3]})
+    return issues
+
+
+def improve_sentences(text: str, weak_sentences: Iterable[str], use_model: bool = True) -> list[dict]:
+    weak = list(weak_sentences)
+    if not weak:
+        return []
+
+    if use_model:
+        try:
+            from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+            import torch
+            tokenizer = AutoTokenizer.from_pretrained("google/flan-t5-small")
+            model = AutoModelForSeq2SeqLM.from_pretrained("google/flan-t5-small")
+            results = []
+            for sentence in weak[:5]:
+                prompt = (
+                    "Rewrite this sentence clearly and correctly while preserving its meaning: "
+                    + sentence
+                )
+                inputs = tokenizer(prompt, return_tensors="pt", max_length=256, truncation=True)
+                with torch.no_grad():
+                    output = model.generate(**inputs, max_new_tokens=80, num_beams=4)
+                revised = tokenizer.decode(output[0], skip_special_tokens=True)
+                results.append({"original": sentence, "improved": revised, "engine": "FLAN-T5"})
+            return results
+        except Exception:
+            pass
+
+    results = []
+    for sentence in weak[:5]:
+        revised = sentence.strip()
+        revised = re.sub(r"\b([a-z])", lambda m: m.group(1).upper(), revised, count=1)
+        revised = re.sub(r"\bi\b", "I", revised)
+        revised = re.sub(r"\s+([,.!?])", r"\1", revised)
+        revised = re.sub(r"\bvery very\b", "very", revised, flags=re.I)
+        if not revised.endswith((".", "!", "?")):
+            revised += "."
+        results.append({"original": sentence, "improved": revised, "engine": "Rule-based fallback"})
+    return results
