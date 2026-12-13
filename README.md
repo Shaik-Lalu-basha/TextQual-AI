@@ -17,7 +17,7 @@ Open `http://localhost:8501`.
 1. Push this project to GitHub.
 2. In Render, choose **New > Blueprint**.
 3. Select the GitHub repository.
-4. Render will detect `render.yaml` and create the `textqual-ai` Docker web service.
+4. Render will detect `render.yaml` and create the `textqual-ai` free Python web service.
 5. Wait for the build and open the generated `*.onrender.com` URL.
 
 The first SBERT or LanguageTool analysis may initialize external model/runtime files.

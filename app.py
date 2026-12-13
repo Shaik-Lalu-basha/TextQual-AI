@@ -38,6 +38,43 @@ def load_css():
         [data-testid="stSidebar"] * { color:#eef4ff; }
         [data-testid="stSidebar"] .stButton button { color:#fff; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.06); }
         [data-testid="stSidebar"] .stButton button:hover { background:rgba(47,128,237,.28); border-color:#4d91f1; }
+        [data-testid="stSidebar"] {
+            min-width: 272px;
+            max-width: 272px;
+            background: linear-gradient(180deg,#102744 0%,#0b1f38 100%);
+            border-right: 1px solid rgba(255,255,255,.08);
+        }
+        [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+            gap: 0.65rem;
+        }
+        [data-testid="stSidebar"] hr {
+            border-color: rgba(255,255,255,.09);
+            margin: 18px 0;
+        }
+        [data-testid="stSidebar"] [role="radiogroup"] {
+            gap: 7px;
+        }
+        [data-testid="stSidebar"] [role="radiogroup"] label {
+            min-height: 48px;
+            border-radius: 12px;
+            margin: 0;
+            padding: 10px 12px;
+            border: 1px solid transparent;
+            background: transparent;
+            transition: all .18s ease;
+        }
+        [data-testid="stSidebar"] [role="radiogroup"] label:hover {
+            background: rgba(255,255,255,.055);
+            border-color: rgba(255,255,255,.07);
+        }
+        [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
+            background: linear-gradient(90deg,rgba(47,128,237,.34),rgba(47,128,237,.12));
+            border-color: rgba(91,155,246,.28);
+            box-shadow: inset 3px 0 0 #5e9cf3;
+        }
+        [data-testid="stSidebar"] [data-baseweb="radio"] {
+            margin-right: 10px;
+        }
         .hero { padding:34px 38px 28px; border-radius:22px; background:linear-gradient(120deg,#10294e 0%,#164a82 62%,#1b8aa6 100%); color:white; margin-bottom:18px; position:relative; overflow:hidden; box-shadow:0 16px 40px rgba(17,48,87,.16); }
         .hero:after { content:""; position:absolute; width:280px; height:280px; border-radius:50%; right:-100px; top:-145px; background:rgba(255,255,255,.07); }
         .hero h1 { font-family:'Manrope',sans-serif; font-size:38px; margin:0 0 6px; letter-spacing:-1.2px; }
@@ -59,6 +96,27 @@ def load_css():
         div[data-testid="stMetric"] { background:white; border:1px solid var(--line); border-radius:14px; padding:14px; }
         .engine-chip { display:inline-block; margin:4px 5px 0 0; padding:7px 10px; border-radius:999px; background:#eef4fb; color:#315a84; font-size:12px; font-weight:700; }
         .insight-panel { background:white; border:1px solid var(--line); border-radius:16px; padding:18px; height:100%; }
+        .brand-mark {
+            width:44px;height:44px;border-radius:13px;
+            display:flex;align-items:center;justify-content:center;
+            background:linear-gradient(135deg,#6aa6ff,#3f7ed8);
+            color:white;font-family:'Manrope',sans-serif;font-size:20px;font-weight:800;
+            box-shadow:0 9px 24px rgba(47,128,237,.28);
+        }
+        .brand-row { display:flex;align-items:center;gap:12px;margin:4px 0 2px; }
+        .brand-name { font-family:'Manrope',sans-serif;font-size:20px;font-weight:800;color:#fff;line-height:1.05; }
+        .brand-sub { color:#91a5bf;font-size:11px;margin-top:5px;letter-spacing:.2px; }
+        .sidebar-caption { color:#91a5bf!important;font-size:11px;letter-spacing:.4px;text-transform:uppercase;font-weight:700;margin:10px 0 6px; }
+        .workspace-status {
+            position:absolute;bottom:18px;left:18px;right:18px;
+            border:1px solid rgba(255,255,255,.07);border-radius:12px;
+            padding:10px 12px;background:rgba(255,255,255,.035);
+        }
+        .workspace-status strong { color:#dce8f7!important;font-size:12px; }
+        .workspace-status span { color:#91a5bf!important;font-size:11px;display:block;margin-top:3px; }
+        [data-testid="stHeader"] { background:transparent; }
+        [data-testid="stToolbar"] { right:16px; }
+        [data-testid="stMainBlockContainer"] { max-width: 1180px;padding-top:1.8rem;padding-bottom:3rem; }
         </style>
         """,
         unsafe_allow_html=True,
@@ -165,20 +223,38 @@ def build_pdf(result: dict, text: str) -> bytes:
 
 
 with st.sidebar:
-    st.markdown("## TextQual **AI**")
-    st.caption("Intelligent Writing Intelligence")
+    st.markdown(
+        """
+        <div class="brand-row">
+          <div class="brand-mark">TQ</div>
+          <div>
+            <div class="brand-name">TextQual AI</div>
+            <div class="brand-sub">Writing Intelligence</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.divider()
+    st.markdown('<div class="sidebar-caption">Workspace</div>', unsafe_allow_html=True)
     page = st.radio(
         "Workspace",
         ["Text Assessment", "Submission History", "Model Status"],
         label_visibility="collapsed",
     )
     st.divider()
-    st.markdown("**Analysis engines**")
-    st.caption("SBERT • TextStat • LanguageTool")
-    st.caption("GMM • FLAN-T5")
-    st.markdown("---")
-    st.caption("Local academic workspace")
+    st.markdown('<div class="sidebar-caption">Analysis engines</div>', unsafe_allow_html=True)
+    st.markdown(
+        """
+        <div style="color:#aebed2;font-size:12px;line-height:1.9">
+          <div>● SBERT semantics</div>
+          <div>● TextStat readability</div>
+          <div>● LanguageTool grammar</div>
+          <div>● Gaussian clustering</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 if "history" not in st.session_state:
@@ -193,8 +269,16 @@ if page == "Text Assessment":
     st.markdown(
         """
         <div class="hero">
-          <h1>Text Quality Intelligence</h1>
-          <p>Assess meaning, readability, grammar, coherence and vocabulary in real time.</p>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:#9bd3ff;margin-bottom:8px">Research workspace</div>
+              <h1>Text Quality Intelligence</h1>
+              <p>Assess meaning, readability, grammar, coherence and vocabulary in real time.</p>
+            </div>
+            <div style="border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.08);border-radius:999px;padding:8px 12px;font-size:12px;color:#dfeeff;white-space:nowrap">
+              ● Engine ready
+            </div>
+          </div>
         </div>
         <div style="margin:-8px 0 18px">
           <span class="engine-chip">SBERT semantic analysis</span>
@@ -208,51 +292,53 @@ if page == "Text Assessment":
 
     left, right = st.columns([1.55, 1], gap="large")
     with left:
-        st.markdown('<div class="section-title">Writing input</div>', unsafe_allow_html=True)
-        source = st.text_area(
-            "Source text",
-            value=st.session_state.source_text,
-            height=280,
-            placeholder="Paste or type the text you want to evaluate...",
-            label_visibility="collapsed",
-        )
-        uploaded = st.file_uploader(
-            "Upload document",
-            type=["txt", "docx", "pdf"],
-            help="Supported: TXT, DOCX and PDF",
-        )
-        if uploaded:
-            extracted = extract_document(uploaded)
-            if extracted:
-                source = extracted
-                st.session_state.source_text = extracted
-                st.success(f"Loaded {uploaded.name}")
-        c1, c2, c3, c4 = st.columns(4)
-        words = re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", source)
-        c1.metric("Words", len(words))
-        c2.metric("Characters", len(source))
-        c3.metric("Sentences", len(re.split(r"[.!?]+(?:\s|$)", source.strip())) if source.strip() else 0)
-        c4.metric("Read time", f"{max(1, round(len(words) / 200))} min")
+        with st.container(border=True):
+            st.markdown('<div class="section-title">Writing input</div>', unsafe_allow_html=True)
+            source = st.text_area(
+                "Source text",
+                value=st.session_state.source_text,
+                height=280,
+                placeholder="Paste or type the text you want to evaluate...",
+                label_visibility="collapsed",
+            )
+            uploaded = st.file_uploader(
+                "Upload document",
+                type=["txt", "docx", "pdf"],
+                help="Supported: TXT, DOCX and PDF",
+            )
+            if uploaded:
+                extracted = extract_document(uploaded)
+                if extracted:
+                    source = extracted
+                    st.session_state.source_text = extracted
+                    st.success(f"Loaded {uploaded.name}")
+            c1, c2, c3, c4 = st.columns(4)
+            words = re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", source)
+            c1.metric("Words", len(words))
+            c2.metric("Characters", len(source))
+            c3.metric("Sentences", len(re.split(r"[.!?]+(?:\s|$)", source.strip())) if source.strip() else 0)
+            c4.metric("Read time", f"{max(1, round(len(words) / 200))} min")
 
     with right:
-        st.markdown('<div class="section-title">Evaluation setup</div>', unsafe_allow_html=True)
-        reference = st.text_area(
-            "Reference text (optional)",
-            height=155,
-            placeholder="Add reference/assignment content for semantic relevance...",
-        )
-        assignment = st.text_input("Assignment title", placeholder="e.g. Literature review")
-        instructions = st.text_input("Custom evaluation note", placeholder="Optional focus or rubric")
-        use_flan = st.toggle("Generate revisions with FLAN-T5", value=False)
-        live_preview = st.toggle("Live preview", value=False, help="Recalculate as text changes")
-        st.caption("T5 is downloaded only when enabled and available.")
-        analyze, clear = st.columns([1.25, 0.75])
-        run = analyze.button("Analyze text", type="primary", use_container_width=True)
-        reset = clear.button("Reset", use_container_width=True)
-        if reset:
-            st.session_state.source_text = ""
-            st.session_state.result = None
-            st.rerun()
+        with st.container(border=True):
+            st.markdown('<div class="section-title">Evaluation setup</div>', unsafe_allow_html=True)
+            reference = st.text_area(
+                "Reference text (optional)",
+                height=155,
+                placeholder="Add reference/assignment content for semantic relevance...",
+            )
+            assignment = st.text_input("Assignment title", placeholder="e.g. Literature review")
+            instructions = st.text_input("Custom evaluation note", placeholder="Optional focus or rubric")
+            use_flan = st.toggle("Generate revisions with FLAN-T5", value=False)
+            live_preview = st.toggle("Live preview", value=False, help="Recalculate as text changes")
+            st.caption("T5 is downloaded only when enabled and available.")
+            analyze, clear = st.columns([1.25, 0.75])
+            run = analyze.button("Analyze text", type="primary", use_container_width=True)
+            reset = clear.button("Reset", use_container_width=True)
+            if reset:
+                st.session_state.source_text = ""
+                st.session_state.result = None
+                st.rerun()
 
     auto_signature = f"{hashlib.sha256((source + (reference.strip() if 'reference' in locals() else '')).encode()).hexdigest()}" if live_preview else ""
     should_auto_run = live_preview and len(source.strip()) >= 40 and st.session_state.get("last_auto_signature") != auto_signature
