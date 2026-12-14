@@ -296,13 +296,14 @@ def extract_features(text: str, reference: str | None = None) -> dict:
         )
     repeated_phrases = repeated_phrases[:10]
 
-    quality_level = classify_gmm(
+    gmm_result = classify_gmm(
         semantic_score,
         readability_norm,
         grammar_score,
         coherence_score,
         vocabulary_score,
     )
+    quality_level = gmm_result["label"]
     if nonsense_probability >= 0.72:
         quality_level = "Needs Improvement"
     elif semantic_score < 0.35 and coherence_score < 0.35:
@@ -346,6 +347,7 @@ def extract_features(text: str, reference: str | None = None) -> dict:
         "vocabulary_score": vocabulary_score,
         "overall_score": round(overall, 1),
         "quality_level": quality_level,
+        "gmm": gmm_result,
         "sentence_similarity": sentence_similarity,
         "grammar": grammar,
         "issue_sentences": issue_sentences,
@@ -412,43 +414,51 @@ def local_grammar_fallback(text: str) -> list[dict]:
     return matches
 
 
-def classify_gmm(semantic: float, readability: float, grammar: float, coherence: float, vocabulary: float) -> str:
+@lru_cache(maxsize=1)
+def get_gmm_calibrator():
     rng = np.random.default_rng(42)
     training = np.vstack([
-        rng.normal(0.38, 0.10, (36, 5)),
-        rng.normal(0.68, 0.08, (36, 5)),
-        rng.normal(0.86, 0.05, (36, 5)),
+        rng.normal(0.24, 0.07, (200, 5)),
+        rng.normal(0.58, 0.07, (200, 5)),
+        rng.normal(0.86, 0.06, (200, 5)),
     ])
     training = np.clip(training, 0.0, 1.0)
     scaler = StandardScaler().fit(training)
-    gmm = GaussianMixture(n_components=3, covariance_type="full", random_state=42)
+    gmm = GaussianMixture(
+        n_components=3,
+        covariance_type="diag",
+        n_init=5,
+        random_state=42,
+    )
     gmm.fit(scaler.transform(training))
+    cluster_means = scaler.inverse_transform(gmm.means_)
+    ranked_clusters = np.argsort(np.mean(cluster_means, axis=1))
+    return scaler, gmm, ranked_clusters
 
+
+def classify_gmm(
+    semantic: float,
+    readability: float,
+    grammar: float,
+    coherence: float,
+    vocabulary: float,
+) -> dict:
+    scaler, gmm, ranked_clusters = get_gmm_calibrator()
     features = np.array([[semantic, readability, grammar, coherence, vocabulary]])
     scaled_features = scaler.transform(features)
     cluster = int(gmm.predict(scaled_features)[0])
     probabilities = gmm.predict_proba(scaled_features)[0]
-
-    cluster_means = scaler.inverse_transform(gmm.means_)
-    cluster_average = np.mean(cluster_means, axis=1)
-    ranked = np.argsort(cluster_average)
-    rank = int(np.where(ranked == cluster)[0][0])
-    confidence = float(probabilities[cluster])
-    weighted_profile = (
-        0.25 * semantic
-        + 0.20 * readability
-        + 0.25 * grammar
-        + 0.15 * coherence
-        + 0.15 * vocabulary
-    )
-    if weighted_profile < 0.55:
-        rank = 0
-    elif weighted_profile < 0.78:
-        rank = 1
-    else:
-        rank = 2
-
-    return ["Needs Improvement", "Good", "Excellent"][rank]
+    rank = int(np.where(ranked_clusters == cluster)[0][0])
+    return {
+        "label": ["Needs Improvement", "Good", "Excellent"][rank],
+        "cluster": cluster,
+        "assignment_probability": float(probabilities[cluster]),
+        "probabilities": {
+            ["Needs Improvement", "Good", "Excellent"][int(np.where(ranked_clusters == i)[0][0])]:
+            float(probabilities[i])
+            for i in range(len(probabilities))
+        },
+    }
 
 
 def identify_issue_sentences(

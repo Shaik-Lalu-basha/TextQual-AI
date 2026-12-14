@@ -463,7 +463,12 @@ if page == "Text Assessment":
         m1, m2, m3, m4 = st.columns(4)
         cards = [
             ("Overall quality", f"{result['overall_score']:.1f}", "/ 100", m1),
-            ("GMM quality profile", result["quality_level"], "Gaussian Mixture Model", m2),
+            (
+                "GMM quality profile",
+                result["quality_level"],
+                f"Cluster assignment · {result['gmm']['assignment_probability']:.0%}",
+                m2,
+            ),
             ("Grammar findings", str(result["grammar"]["error_count"]), result["grammar"]["engine"], m3),
             ("Difficult words", str(len(result["difficult_words"])), "Review recommended", m4),
         ]
@@ -710,7 +715,7 @@ else:
         ("Sentence Transformers", "all-MiniLM-L6-v2 (lazy-loaded)", "Semantic embeddings"),
         ("TextStat", "Installed", "Readability formulas"),
         ("LanguageTool", "Python engine / local fallback", "Grammar analysis"),
-        ("Scikit-learn GMM", "3 Gaussian components", "Quality profile grouping"),
+        ("Scikit-learn GMM", "3 Gaussian components", "Prototype-calibrated quality profile grouping"),
         ("FLAN-T5", "flan-t5-small (optional)", "Sentence revision"),
     ]
     st.dataframe(
@@ -718,4 +723,5 @@ else:
         hide_index=True,
         alt="Configured analysis components and their purposes",
     )
+    st.caption("GMM clusters use transparent calibration prototypes, not a labeled research dataset. Validate/retrain on an annotated writing-quality corpus before presenting results as research findings.")
     st.warning("First use of SBERT or FLAN-T5 may download model files. All analysis results are derived from the current input; no fabricated accuracy statistics are displayed.")

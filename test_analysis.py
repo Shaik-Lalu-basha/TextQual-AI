@@ -19,6 +19,8 @@ def test_random_word_list_is_not_assessed_as_high_quality():
     assert result["vocabulary_score"] < 0.30
     assert result["overall_score"] < 45
     assert result["quality_level"] == "Needs Improvement"
+    assert result["gmm"]["label"] == "Needs Improvement"
+    assert 0.0 <= result["gmm"]["assignment_probability"] <= 1.0
 
 
 def test_meaningful_text_is_distinguished_from_random_words():
@@ -27,3 +29,4 @@ def test_meaningful_text_is_distinguished_from_random_words():
     assert result["overall_score"] > random_result["overall_score"]
     assert result["semantic_score"] > random_result["semantic_score"]
     assert result["coherence_score"] > random_result["coherence_score"]
+    assert result["gmm"]["label"] == result["quality_level"]
