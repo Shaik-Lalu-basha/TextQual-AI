@@ -133,6 +133,12 @@ def estimate_semantic_content(words: list[str], sentences: list[str]) -> dict:
         meaningful = min(1.0, meaningful + 0.18)
 
     nonsense_probability = 1.0 - meaningful
+    unique_ratio = len(set(words)) / len(words)
+    has_sentence_structure = stopword_ratio >= 0.12 or len(sentences) >= 2
+    if unique_ratio >= 0.85 and stopword_ratio < 0.10 and len(words) >= 18:
+        # Random, highly diverse nouns/objects usually form a word list, not prose.
+        meaningful = min(meaningful, 0.12)
+        nonsense_probability = max(nonsense_probability, 0.88)
     return {
         "meaningfulness": round(meaningful, 4),
         "common_ratio": round(common_ratio, 4),
@@ -231,6 +237,8 @@ def extract_features(text: str, reference: str | None = None) -> dict:
         semantic_score = reference_similarity * (0.55 + 0.45 * semantic_text_quality)
     else:
         semantic_score = max(0.0, min(1.0, 0.42 * coherence + 0.58 * semantic_text_quality))
+    if nonsense_probability >= 0.88:
+        semantic_score = min(semantic_score, 0.12)
     expected_error_units = max(1.0, len(words) / 20.0)
     grammar_score = max(0.0, 1.0 - (grammar["error_count"] / expected_error_units))
     coherence_score = max(0.0, min(1.0, coherence))
@@ -241,6 +249,9 @@ def extract_features(text: str, reference: str | None = None) -> dict:
     else:
         coherence_score = coherence_score * (0.45 + 0.55 * semantic_text_quality)
     vocabulary_score = max(0.0, min(1.0, vocabulary))
+    if nonsense_probability >= 0.88:
+        coherence_score = min(coherence_score, 0.12)
+        vocabulary_score = min(vocabulary_score, 0.25)
 
     overall = 100 * (
         0.25 * semantic_score
