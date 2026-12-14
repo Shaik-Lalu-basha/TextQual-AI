@@ -65,6 +65,31 @@ def readability_score(flesch: float) -> float:
     return max(0.0, min(1.0, (flesch + 0.0) / 100.0))
 
 
+def improve_readability_norm(flesch: float, words: list[str], sentences: list[str]) -> float:
+    formula_score = readability_score(flesch)
+    if not words or not sentences:
+        return 0.0
+    avg_sentence = len(words) / len(sentences)
+    avg_word = sum(len(word) for word in words) / len(words)
+
+    sentence_score = 1.0
+    if avg_sentence > 28:
+        sentence_score = max(0.25, 1.0 - (avg_sentence - 28) / 35)
+    elif avg_sentence < 6:
+        sentence_score = 0.75
+
+    word_score = 1.0
+    if avg_word > 7:
+        word_score = max(0.35, 1.0 - (avg_word - 7) / 8)
+    elif avg_word < 3.5:
+        word_score = 0.70
+
+    structural_score = sentence_score * 0.65 + word_score * 0.35
+    if len(words) < 20:
+        return 0.35 * formula_score + 0.65 * structural_score
+    return 0.55 * formula_score + 0.45 * structural_score
+
+
 def estimate_semantic_content(words: list[str], sentences: list[str]) -> dict:
     common_words = {
         "a","an","and","are","as","at","be","been","but","by","can","could","did","do","does",
@@ -93,9 +118,9 @@ def estimate_semantic_content(words: list[str], sentences: list[str]) -> dict:
     ) / len(words)
 
     meaningful = (
-        0.48 * common_ratio
-        + 0.24 * stopword_ratio
-        + 0.18 * min(unique_ratio, 0.75) / 0.75
+        0.55 * common_ratio
+        + 0.20 * stopword_ratio
+        + 0.15 * min(unique_ratio, 0.75) / 0.75
         + 0.10 * min(vowel_ratio, 0.55) / 0.55
     )
     meaningful -= min(repeated_ratio, 0.35) * 0.20
@@ -104,10 +129,12 @@ def estimate_semantic_content(words: list[str], sentences: list[str]) -> dict:
     # A single isolated sentence with no function words is likely a word list.
     if len(sentences) <= 1:
         meaningful *= (0.45 + 0.55 * min(stopword_ratio * 4.0, 1.0))
+    elif len(sentences) >= 2 and stopword_ratio >= 0.20:
+        meaningful = min(1.0, meaningful + 0.18)
 
     nonsense_probability = 1.0 - meaningful
     return {
-        "meaningfulness": round(meaningfulness, 4),
+        "meaningfulness": round(meaningful, 4),
         "common_ratio": round(common_ratio, 4),
         "stopword_ratio": round(stopword_ratio, 4),
         "nonsense_probability": round(nonsense_probability, 4),
@@ -198,15 +225,21 @@ def extract_features(text: str, reference: str | None = None) -> dict:
     vocabulary *= (0.55 + 0.45 * semantic_text_quality)
 
     grammar = check_grammar(text)
-    readability_norm = readability_score(readability)
+    readability_norm = improve_readability_norm(readability, words, sentences)
     if reference:
-        semantic_score = max(0.0, min(1.0, reference_score))
+        reference_similarity = max(0.0, min(1.0, reference_score))
+        semantic_score = reference_similarity * (0.55 + 0.45 * semantic_text_quality)
     else:
         semantic_score = max(0.0, min(1.0, 0.42 * coherence + 0.58 * semantic_text_quality))
     expected_error_units = max(1.0, len(words) / 20.0)
     grammar_score = max(0.0, 1.0 - (grammar["error_count"] / expected_error_units))
     coherence_score = max(0.0, min(1.0, coherence))
-    coherence_score *= (0.45 + 0.55 * semantic_text_quality)
+    if len(sentences) >= 2:
+        coherence_score = max(0.0, min(1.0,
+            0.45 * coherence_score + 0.55 * semantic_text_quality
+        ))
+    else:
+        coherence_score = coherence_score * (0.45 + 0.55 * semantic_text_quality)
     vocabulary_score = max(0.0, min(1.0, vocabulary))
 
     overall = 100 * (
@@ -259,6 +292,10 @@ def extract_features(text: str, reference: str | None = None) -> dict:
         coherence_score,
         vocabulary_score,
     )
+    if nonsense_probability >= 0.72:
+        quality_level = "Needs Improvement"
+    elif semantic_score < 0.35 and coherence_score < 0.35:
+        quality_level = "Needs Improvement"
 
     issue_sentences = identify_issue_sentences(
         sentences,
@@ -386,21 +423,19 @@ def classify_gmm(semantic: float, readability: float, grammar: float, coherence:
     ranked = np.argsort(cluster_average)
     rank = int(np.where(ranked == cluster)[0][0])
     confidence = float(probabilities[cluster])
-
-    if confidence < 0.45:
-        weighted_profile = (
-            0.25 * semantic
-            + 0.20 * readability
-            + 0.25 * grammar
-            + 0.15 * coherence
-            + 0.15 * vocabulary
-        )
-        if weighted_profile < 0.55:
-            rank = 0
-        elif weighted_profile < 0.78:
-            rank = 1
-        else:
-            rank = 2
+    weighted_profile = (
+        0.25 * semantic
+        + 0.20 * readability
+        + 0.25 * grammar
+        + 0.15 * coherence
+        + 0.15 * vocabulary
+    )
+    if weighted_profile < 0.55:
+        rank = 0
+    elif weighted_profile < 0.78:
+        rank = 1
+    else:
+        rank = 2
 
     return ["Needs Improvement", "Good", "Excellent"][rank]
 
